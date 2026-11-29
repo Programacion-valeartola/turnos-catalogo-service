@@ -22,6 +22,8 @@ import java.util.List;
 public class ProfessionalSearchController {
 
     private final SearchProfessionalsUseCase searchProfessionalsUseCase;
+    private final GetProfessionalUseCase getProfessionalUseCase;
+
 
     @GetMapping
     public List<ProfessionalResponse> search(
@@ -38,8 +40,6 @@ public class ProfessionalSearchController {
                 .map(ProfessionalResponse::from)
                 .toList();
     }
-
-    private final GetProfessionalUseCase getProfessionalUseCase;   // ← debajo del otro campo
 
     /**
      * Un profesional con sus horarios. Lo consume el servicio de turnos con su JWT de servicio.
