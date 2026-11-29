@@ -51,6 +51,8 @@ Cada servicio es propietario exclusivo de su base de datos y administra sus prop
 - PostgreSQL 17 (Docker Compose)
 - Flyway para migraciones de base de datos
 - Arquitectura hexagonal (puertos y adaptadores)
+- Redis y Kafka (integración con la cátedra)
+- Spring Security con JWT (resource server)
 
 ## Requisitos
 
@@ -71,6 +73,60 @@ Cada servicio es propietario exclusivo de su base de datos y administra sus prop
 ```
 Flyway crea el esquema automáticamente al iniciar. El servicio queda disponible en el puerto `8081`.
 
+## Configuración
+
+Copiar `.env.example` como `.env` y completar los valores. **El `.env` nunca se sube al repositorio.** La lista completa de variables está en `.env.example`; las principales son:
+
+| Variable | Descripción |
+|---|---|
+| `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Base de datos PostgreSQL propia del servicio (puerto 5433) |
+| `JWT_SECRET` | Clave HS256 en Base64. **Debe ser la misma que en el servicio de turnos** |
+| `CATEDRA_API_URL`, `CATEDRA_JWT` | API REST de la cátedra y JWT técnico de la cuenta del proyecto |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` | Redis de la cátedra (lectura de `catedra:sync:*`) |
+| `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_CONSUMER_GROUP` | Kafka de la cátedra y consumer group asignado |
+
+Parámetros de sincronización (`application.yaml`):
+
+| Propiedad | Valor por defecto | Descripción |
+|---|---|---|
+| `catalog.sync.on-startup` | `true` | Sincroniza al iniciar el servicio |
+| `catalog.sync.kafka-enabled` | `true` | Escucha los avisos `CatalogUpdated` |
+| `catalog.sync.check-interval-ms` | `300000` | Verificación periódica (5 min) |
+| `catalog.sync.max-attempts` | `3` | Intentos por sincronización |
+| `catalog.sync.retry-backoff-ms` | `2000` | Espera base entre intentos (crece: 2 s, 4 s) |
+
+La zona horaria del servicio es **UTC**, conforme al contrato de la cátedra.
+
+## Cómo ejecutar
+
+```bash
+docker compose up -d        # base de datos
+./mvnw spring-boot:run      # servicio en http://localhost:8081
+```
+Flyway crea el esquema automáticamente al iniciar. Al arrancar, el servicio sincroniza el catálogo: snapshot si la base está vacía, incremental en caso contrario.
+
+## Pruebas
+
+```bash
+./mvnw test
+```
+Las pruebas de contexto y de persistencia requieren la base de datos de Docker en ejecución. No se depende del servicio central: la cátedra, Redis y Kafka se simulan.
+
+## Endpoints
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/professionals?categoryId&name&enabled&dayOfWeek&time` | JWT | Búsqueda de profesionales (todos los filtros son opcionales) |
+| GET | `/api/professionals/{id}` | JWT | Profesional con su categoría y horarios (lo consume el servicio de turnos) |
+| GET | `/api/catalog/sync-status` | JWT | Versión local, última sincronización y último error |
+| GET | `/actuator/health` | Público | Estado del servicio |
+
+Los errores se devuelven como `application/problem+json` con un `code` estable.
+
 ## Documentación
 
 - [Integración con el servicio de la cátedra](docs/integracion_catedra.md)
+- [Estrategia de sincronización, idempotencia y recuperación](docs/sincronizacion.md)
+- [Modelo de datos y propiedad de los datos](docs/modelo-de-datos.md)
+- [Contrato con el servicio de turnos](docs/contrato-turnos.md)
+- [Seguridad, autenticación y autorización](docs/seguridad.md)
